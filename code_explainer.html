@@ -1,0 +1,1150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Authentication Security — Code Explained</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0a0e1a;
+    --bg2:      #0f1528;
+    --bg3:      #141c35;
+    --panel:    #1a2340;
+    --border:   #2a3558;
+    --accent:   #4f8ef7;
+    --accent2:  #7c3aed;
+    --green:    #22c55e;
+    --red:      #ef4444;
+    --yellow:   #f59e0b;
+    --cyan:     #06b6d4;
+    --orange:   #f97316;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --code-bg:  #0d1117;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── TOP NAV ── */
+  .nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(10,14,26,0.95);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; gap: 0;
+    overflow-x: auto;
+  }
+  .nav-title {
+    font-size: 0.85rem; font-weight: 800; color: var(--accent);
+    padding: 1rem 1.5rem 1rem 0;
+    border-right: 1px solid var(--border);
+    margin-right: 0.5rem;
+    white-space: nowrap;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .nav-btn {
+    background: none; border: none; cursor: pointer;
+    color: var(--muted); font-family: 'Syne', sans-serif;
+    font-size: 0.78rem; font-weight: 600;
+    padding: 1rem 1rem;
+    white-space: nowrap;
+    transition: color 0.2s;
+    letter-spacing: 0.03em;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* ── HERO ── */
+  .hero {
+    padding: 4rem 2rem 3rem;
+    text-align: center;
+    background: radial-gradient(ellipse 80% 60% at 50% -20%, rgba(79,142,247,0.12) 0%, transparent 70%);
+    border-bottom: 1px solid var(--border);
+  }
+  .hero-badge {
+    display: inline-block;
+    background: rgba(79,142,247,0.1);
+    border: 1px solid rgba(79,142,247,0.3);
+    color: var(--accent);
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 0.35rem 1rem; border-radius: 999px;
+    margin-bottom: 1.5rem;
+  }
+  .hero h1 {
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 60%, var(--accent2) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 1rem;
+  }
+  .hero p {
+    color: var(--muted); font-size: 1.05rem; max-width: 600px; margin: 0 auto 2rem;
+    line-height: 1.6;
+  }
+  .stat-row {
+    display: flex; justify-content: center; gap: 2rem; flex-wrap: wrap;
+  }
+  .stat { text-align: center; }
+  .stat-num { font-size: 1.8rem; font-weight: 800; color: var(--accent); font-family: 'JetBrains Mono', monospace; }
+  .stat-label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+
+  /* ── MAIN LAYOUT ── */
+  .main { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+  .section { display: none; }
+  .section.active { display: block; animation: fadeIn 0.4s ease; }
+  @keyframes fadeIn { from { opacity:0; transform: translateY(12px); } to { opacity:1; transform: none; } }
+
+  /* ── SECTION HEADER ── */
+  .sec-header {
+    display: flex; align-items: flex-start; gap: 1.5rem;
+    padding: 2rem; margin-bottom: 2rem;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    position: relative; overflow: hidden;
+  }
+  .sec-header::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+  }
+  .sec-icon {
+    width: 56px; height: 56px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.6rem; flex-shrink: 0;
+  }
+  .sec-title { font-size: 1.5rem; font-weight: 800; margin-bottom: 0.4rem; }
+  .sec-sub { color: var(--muted); line-height: 1.6; font-size: 0.9rem; font-family: 'Syne', sans-serif; }
+
+  /* ── CODE BLOCK ── */
+  .code-card {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 2rem;
+    overflow: hidden;
+  }
+  .code-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0.75rem 1.25rem;
+    background: var(--bg3);
+    border-bottom: 1px solid var(--border);
+  }
+  .code-title { font-size: 0.8rem; font-weight: 700; color: var(--accent); letter-spacing: 0.05em; }
+  .code-lang {
+    font-size: 0.7rem; background: rgba(79,142,247,0.12); color: var(--accent);
+    padding: 0.2rem 0.6rem; border-radius: 4px; font-family: 'JetBrains Mono', monospace;
+  }
+  .code-body { padding: 1.25rem 1.5rem; overflow-x: auto; }
+  pre { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; line-height: 1.75; white-space: pre; }
+
+  /* Syntax colors */
+  .kw  { color: #c792ea; }  /* keyword */
+  .fn  { color: #82aaff; }  /* function */
+  .str { color: #c3e88d; }  /* string */
+  .cm  { color: #546e7a; font-style: italic; }  /* comment */
+  .num { color: #f78c6c; }  /* number */
+  .var { color: #ffcb6b; }  /* variable */
+  .op  { color: #89ddff; }  /* operator */
+  .cls { color: #ffcb6b; font-weight: 700; }  /* class */
+  .dec { color: #ff5370; }  /* decorator / special */
+
+  /* ── EXPLAIN BLOCK ── */
+  .explain {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;
+    margin-bottom: 2rem;
+  }
+  @media(max-width:700px) { .explain { grid-template-columns:1fr; } }
+  .explain-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+  }
+  .explain-card h3 {
+    font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.12em; margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .explain-card p { font-size: 0.88rem; line-height: 1.7; color: #94a3b8; font-family: 'Syne',sans-serif; }
+  .explain-card ul { padding-left: 1.2rem; }
+  .explain-card li { font-size: 0.88rem; line-height: 1.9; color: #94a3b8; font-family: 'Syne',sans-serif; }
+
+  /* ── STEP FLOW ── */
+  .steps { margin-bottom: 2rem; }
+  .step {
+    display: flex; gap: 1.25rem; align-items: flex-start;
+    padding: 1.25rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 0.75rem;
+    transition: border-color 0.2s;
+  }
+  .step:hover { border-color: var(--accent); }
+  .step-num {
+    width: 36px; height: 36px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 0.82rem; font-weight: 800; flex-shrink: 0;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .step-content h4 { font-size: 0.92rem; font-weight: 700; margin-bottom: 0.3rem; }
+  .step-content p { font-size: 0.84rem; color: var(--muted); line-height: 1.6; font-family: 'Syne',sans-serif; }
+  .step-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.4rem 0.7rem;
+    margin-top: 0.5rem;
+    color: #c3e88d;
+    display: inline-block;
+  }
+
+  /* ── COMPARE TABLE ── */
+  .compare { width: 100%; border-collapse: collapse; margin-bottom: 2rem; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; }
+  .compare th {
+    background: var(--bg3); color: var(--accent);
+    padding: 0.7rem 1rem; text-align: left;
+    border-bottom: 2px solid var(--accent);
+    font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em;
+    font-family: 'Syne', sans-serif;
+  }
+  .compare td { padding: 0.65rem 1rem; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.5; }
+  .compare tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+  .compare tr:hover td { background: rgba(79,142,247,0.05); }
+  .tag-red    { background: rgba(239,68,68,0.15);   color: var(--red);    padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; font-family:'Syne',sans-serif; }
+  .tag-green  { background: rgba(34,197,94,0.15);   color: var(--green);  padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; font-family:'Syne',sans-serif; }
+  .tag-yellow { background: rgba(245,158,11,0.15);  color: var(--yellow); padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; font-family:'Syne',sans-serif; }
+
+  /* ── ALERT BOX ── */
+  .alert {
+    border-radius: 12px; padding: 1.25rem 1.5rem;
+    margin-bottom: 1.5rem; display: flex; gap: 1rem; align-items: flex-start;
+    font-family: 'Syne', sans-serif;
+  }
+  .alert-icon { font-size: 1.3rem; flex-shrink: 0; margin-top: 0.1rem; }
+  .alert-body h4 { font-size: 0.88rem; font-weight: 700; margin-bottom: 0.3rem; }
+  .alert-body p  { font-size: 0.83rem; line-height: 1.6; }
+  .alert.danger  { background: rgba(239,68,68,0.08);  border: 1px solid rgba(239,68,68,0.3);  }
+  .alert.success { background: rgba(34,197,94,0.08);  border: 1px solid rgba(34,197,94,0.3);  }
+  .alert.info    { background: rgba(79,142,247,0.08); border: 1px solid rgba(79,142,247,0.3); }
+  .alert.warn    { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3); }
+
+  /* ── FLOW DIAGRAM ── */
+  .flow { display: flex; flex-direction: column; gap: 0; align-items: stretch; margin-bottom: 2rem; }
+  .flow-row { display: flex; align-items: center; gap: 0.75rem; }
+  .flow-box {
+    flex: 1; padding: 0.9rem 1.2rem;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    font-size: 0.83rem; line-height: 1.5; font-family: 'Syne',sans-serif;
+  }
+  .flow-box strong { display: block; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.2rem; }
+  .flow-arrow { font-size: 1.3rem; color: var(--muted); flex-shrink: 0; text-align: center; width: 2rem; }
+  .flow-down { text-align: center; font-size: 1.3rem; color: var(--muted); padding: 0.25rem 0; }
+
+  /* ── INLINE CODE ── */
+  code { font-family: 'JetBrains Mono', monospace; background: rgba(79,142,247,0.1); color: var(--accent); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.82em; }
+
+  /* ── SECTION DIVIDER ── */
+  .divider { border: none; border-top: 1px solid var(--border); margin: 2.5rem 0; }
+
+  /* ── MINI TERMINAL ── */
+  .terminal {
+    background: #0a0a0a; border: 1px solid #333;
+    border-radius: 12px; overflow: hidden; margin-bottom: 2rem;
+  }
+  .terminal-bar {
+    background: #1a1a1a; padding: 0.6rem 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .terminal-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .t-red   { background: #ff5f57; }
+  .t-yellow{ background: #febc2e; }
+  .t-green { background: #28c840; }
+  .terminal-title { font-size: 0.75rem; color: #666; margin-left: 0.5rem; font-family: 'JetBrains Mono', monospace; }
+  .terminal-body { padding: 1.25rem; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; line-height: 1.8; }
+  .t-prompt { color: #22c55e; }
+  .t-out    { color: #94a3b8; }
+  .t-ok     { color: #22c55e; }
+  .t-fail   { color: #ef4444; }
+  .t-warn   { color: #f59e0b; }
+  .t-info   { color: #4f8ef7; }
+
+  h2 { font-size: 1.25rem; font-weight: 800; margin: 2rem 0 1rem; color: var(--text); }
+  h3 { font-size: 1rem; font-weight: 700; margin: 1.5rem 0 0.75rem; color: var(--cyan); }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-title">🔐 Auth Security</div>
+  <button class="nav-btn active" onclick="show('overview')">Overview</button>
+  <button class="nav-btn" onclick="show('imports')">Imports</button>
+  <button class="nav-btn" onclick="show('module1')">Module 1 — Attacks</button>
+  <button class="nav-btn" onclick="show('module2')">Module 2 — Defenses</button>
+  <button class="nav-btn" onclick="show('module3')">Module 3 — 2FA</button>
+  <button class="nav-btn" onclick="show('module4')">Module 4 — Audit</button>
+  <button class="nav-btn" onclick="show('output')">Live Output</button>
+</nav>
+
+<div class="hero">
+  <div class="hero-badge">Complete Code Walkthrough</div>
+  <h1>Authentication Security<br>Code Explained</h1>
+  <p>Every line of your Python project explained in simple language — from imports to attacks to defenses.</p>
+  <div class="stat-row">
+    <div class="stat"><div class="stat-num">4</div><div class="stat-label">Modules</div></div>
+    <div class="stat"><div class="stat-num">~600</div><div class="stat-label">Lines of Code</div></div>
+    <div class="stat"><div class="stat-num">8</div><div class="stat-label">Attack Types</div></div>
+    <div class="stat"><div class="stat-num">0</div><div class="stat-label">Extra Installs Needed</div></div>
+  </div>
+</div>
+
+<div class="main">
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- OVERVIEW -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="overview" class="section active">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(79,142,247,0.15)">🗺️</div>
+    <div>
+      <div class="sec-title">Project Overview — What the Code Does</div>
+      <div class="sec-sub">A complete map of every part of your program before we dive into the code.</div>
+    </div>
+  </div>
+
+  <h2>The Big Picture</h2>
+  <p style="color:var(--muted);font-family:'Syne',sans-serif;line-height:1.8;margin-bottom:1.5rem;">
+    Your program is split into <strong style="color:var(--text)">4 modules</strong> inside one file (<code>run_all.py</code>). Each module is a function that runs a different demonstration. Think of it like 4 chapters in a book — you can read all 4 in order, or jump to any one.
+  </p>
+
+  <div class="steps">
+    <div class="step">
+      <div class="step-num" style="background:rgba(239,68,68,0.15);color:var(--red)">M1</div>
+      <div class="step-content">
+        <h4>Module 1 — Brute Force &amp; Dictionary Attacks</h4>
+        <p>Shows HOW passwords are cracked. The program tries thousands of combinations against real MD5/SHA-256 hashes and finds the original password. It also measures how fast each hash algorithm is.</p>
+        <span class="step-code">def run_module_1():</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(34,197,94,0.15);color:var(--green)">M2</div>
+      <div class="step-content">
+        <h4>Module 2 — Secure Login System with All Defenses</h4>
+        <p>Builds a full login system with account lockout, rate limiting, and credential stuffing detection. Then it simulates attacks being BLOCKED by these defenses.</p>
+        <span class="step-code">class SecureLoginSystem:</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(124,58,237,0.15);color:#a78bfa)">M3</div>
+      <div class="step-content">
+        <h4>Module 3 — TOTP / Two-Factor Authentication</h4>
+        <p>Implements the same math that Google Authenticator uses — from scratch. Generates real 6-digit codes that change every 30 seconds. Shows a full 2FA login flow and why attackers can't bypass it.</p>
+        <span class="step-code">class TOTPGen:</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(245,158,11,0.15);color:var(--yellow)">M4</div>
+      <div class="step-content">
+        <h4>Module 4 — Attack vs Defense + Security Audit</h4>
+        <p>Runs realistic complete attack scenarios (rainbow tables, credential stuffing, password spraying) and generates a final security audit report with risk scores.</p>
+        <span class="step-code">def run_module_4():</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>How the Program Flows When You Run It</h2>
+  <div class="flow">
+    <div class="flow-row">
+      <div class="flow-box" style="border-color:var(--accent)"><strong>You type</strong>python run_all.py</div>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box"><strong>Python reads</strong>All imports at the top (hashlib, time, itertools...)</div>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box"><strong>Python defines</strong>All functions and classes (they don't run yet)</div>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box"><strong>Reaches</strong><code>if __name__ == "__main__": main()</code></div>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box"><strong>main() calls</strong>run_module_1() → run_module_2() → run_module_3() → run_module_4()</div>
+    </div>
+    <div class="flow-down">↓</div>
+    <div class="flow-row">
+      <div class="flow-box" style="border-color:var(--green)"><strong>Output printed</strong>All results displayed in terminal with colors</div>
+    </div>
+  </div>
+
+  <h2>The Central Concept — Why Hashes?</h2>
+  <div class="explain">
+    <div class="explain-card">
+      <h3 style="color:var(--yellow)">🔒 What Is a Hash?</h3>
+      <p>A hash is a one-way scramble. You put in a password and get a fixed-length string of letters and numbers. You <strong style="color:var(--text)">cannot reverse it</strong> — you can only check if something matches.</p>
+      <br>
+      <p>Websites never store your real password. They store the hash. When you login, they hash what you type and compare the two hashes.</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--red)">⚔️ Why Does the Attacker Crack Hashes?</h3>
+      <p>When a database is leaked, the attacker gets the hashes — not the real passwords. The attack is: <strong style="color:var(--text)">guess a password → hash it → see if it matches a stolen hash</strong>.</p>
+      <br>
+      <p>Your program does exactly this — it has the hash and tries to find the original password that produced it.</p>
+    </div>
+  </div>
+
+  <div class="alert info">
+    <div class="alert-icon">💡</div>
+    <div class="alert-body">
+      <h4>Ethical Reminder</h4>
+      <p>This program only attacks simulated data it creates itself. It never connects to the internet or touches any real system. It is 100% safe to run on your computer.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- IMPORTS -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="imports" class="section">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(6,182,212,0.15)">📦</div>
+    <div>
+      <div class="sec-title">Imports &amp; Setup — The Toolbox</div>
+      <div class="sec-sub">Every library the program uses and exactly what job each one does.</div>
+    </div>
+  </div>
+
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">TOP OF run_all.py — ALL IMPORTS</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="kw">import</span> sys          <span class="cm"># reads command-line arguments (e.g. --module 1)</span>
+<span class="kw">import</span> os           <span class="cm"># os.urandom() — generates random bytes for salts</span>
+<span class="kw">import</span> time         <span class="cm"># time.time() — measures how fast attacks run</span>
+<span class="kw">import</span> hashlib      <span class="cm"># THE MOST IMPORTANT — md5(), sha256(), sha1()</span>
+<span class="kw">import</span> itertools    <span class="cm"># itertools.product() — generates every combination</span>
+<span class="kw">import</span> string       <span class="cm"># string.digits, string.ascii_lowercase, etc.</span>
+<span class="kw">import</span> struct       <span class="cm"># struct.pack() — converts numbers to bytes (for TOTP)</span>
+<span class="kw">import</span> hmac         <span class="cm"># hmac.new() — HMAC-SHA1 for 2FA code generation</span>
+<span class="kw">import</span> base64       <span class="cm"># base32 encoding for TOTP secret keys</span>
+<span class="kw">import</span> datetime     <span class="cm"># timestamps in the audit log</span>
+<span class="kw">import</span> urllib.parse <span class="cm"># URL encoding for the otpauth:// QR code link</span>
+<span class="kw">from</span> collections <span class="kw">import</span> defaultdict  <span class="cm"># dict that auto-creates missing keys</span></pre></div>
+  </div>
+
+  <div class="explain">
+    <div class="explain-card">
+      <h3 style="color:var(--accent)">hashlib — The Core of Everything</h3>
+      <p>This is Python's built-in hashing library. It provides MD5, SHA-1, SHA-256, and many more algorithms. Without this, there are no hashes to crack — the whole project depends on it.</p>
+      <br>
+      <p style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--green)">hashlib.md5("password".encode()).hexdigest()<br>→ "5f4dcc3b5aa765d61d8327deb882cf99"</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--cyan)">itertools — The Brute Force Engine</h3>
+      <p><code>itertools.product()</code> generates every possible combination of characters. It's like a super-efficient nested loop. Instead of writing 4 nested for-loops to try every PIN, one line does it all.</p>
+      <br>
+      <p style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--green)">itertools.product("0123456789", repeat=4)<br>→ 0000, 0001, 0002 ... 9999</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--yellow)">os — Random Salt Generator</h3>
+      <p><code>os.urandom(16)</code> generates 16 truly random bytes from the operating system's secure random number generator. This is used to create the unique salt for each user's password.</p>
+      <br>
+      <p style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--green)">os.urandom(16).hex()<br>→ "a3f84c2e91b05d7f..."  (always different)</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--orange)">hmac + struct — TOTP Math</h3>
+      <p><code>hmac</code> computes HMAC-SHA1 (the core of 2FA code generation). <code>struct.pack</code> converts the time counter into 8 bytes in the exact format RFC 6238 requires.</p>
+      <br>
+      <p style="font-family:'JetBrains Mono',monospace;font-size:0.82rem;color:var(--green)">struct.pack('&gt;Q', counter)<br>→ 8 bytes, big-endian format</p>
+    </div>
+  </div>
+
+  <h2>Color Code Setup</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">ANSI COLOR CODES — Makes terminal output colorful</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="var">GREEN</span>  = <span class="str">"\033[92m"</span>   <span class="cm"># \033 = escape character, [92m = green text</span>
+<span class="var">RED</span>    = <span class="str">"\033[91m"</span>   <span class="cm"># [91m = red text</span>
+<span class="var">YELLOW</span> = <span class="str">"\033[93m"</span>   <span class="cm"># [93m = yellow text</span>
+<span class="var">CYAN</span>   = <span class="str">"\033[96m"</span>   <span class="cm"># [96m = cyan text</span>
+<span class="var">BOLD</span>   = <span class="str">"\033[1m"</span>    <span class="cm"># [1m  = bold text</span>
+<span class="var">RESET</span>  = <span class="str">"\033[0m"</span>    <span class="cm"># [0m  = back to normal — ALWAYS use at end!</span>
+
+<span class="cm"># Helper functions so we don't repeat the color codes everywhere</span>
+<span class="kw">def</span> <span class="fn">ok</span>(msg):   <span class="fn">print</span>(<span class="fn">f</span><span class="str">"  {GREEN}✓ {msg}{RESET}"</span>)   <span class="cm"># green ✓</span>
+<span class="kw">def</span> <span class="fn">err</span>(msg):  <span class="fn">print</span>(<span class="fn">f</span><span class="str">"  {RED}✗ {msg}{RESET}"</span>)   <span class="cm"># red ✗</span>
+<span class="kw">def</span> <span class="fn">warn</span>(msg): <span class="fn">print</span>(<span class="fn">f</span><span class="str">"  {YELLOW}⚠ {msg}{RESET}"</span>)  <span class="cm"># yellow ⚠</span></pre></div>
+  </div>
+  <div class="alert info"><div class="alert-icon">💡</div><div class="alert-body"><h4>Why RESET is Critical</h4><p>If you forget <code>RESET</code> at the end of a colored print, everything after it — including the next 100 lines — will also be that color. Always end with <code>{RESET}</code>.</p></div></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- MODULE 1 -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="module1" class="section">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(239,68,68,0.15)">⚔️</div>
+    <div>
+      <div class="sec-title">Module 1 — Brute Force &amp; Dictionary Attacks</div>
+      <div class="sec-sub">This module is the "attacker's toolkit". It cracks password hashes using brute force and dictionary techniques. Function: <code>run_module_1()</code></div>
+    </div>
+  </div>
+
+  <h2>Section 1A — Simple Brute Force (PIN Cracking)</h2>
+  <p style="color:var(--muted);font-family:'Syne',sans-serif;line-height:1.8;margin-bottom:1.2rem;">The most basic attack. Try every combination until one matches the target hash. Like trying every key on a keyring.</p>
+
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">SECTION 1A — BRUTE FORCE LINE BY LINE</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="cm"># STEP 1: Set the target — pretend we are the attacker</span>
+<span class="cm"># We only know the MD5 hash — not the real PIN</span>
+<span class="var">target_pin</span>  = <span class="str">"7391"</span>
+<span class="var">target_hash</span> = <span class="fn">md5</span>(target_pin)   <span class="cm"># = "88cf91a1aef212f3c2cd12406983427d"</span>
+
+<span class="cm"># STEP 2: Start a timer to measure how fast we crack it</span>
+<span class="var">start</span>    = <span class="fn">time.time</span>()
+<span class="var">found</span>    = <span class="kw">None</span>     <span class="cm"># will store the cracked password</span>
+<span class="var">attempts</span> = <span class="num">0</span>
+
+<span class="cm"># STEP 3: THE ATTACK — try every possible 4-digit combination</span>
+<span class="cm"># itertools.product("0123456789", repeat=4) generates:</span>
+<span class="cm"># ('0','0','0','0'), ('0','0','0','1'), ... ('9','9','9','9')</span>
+<span class="kw">for</span> <span class="var">combo</span> <span class="kw">in</span> <span class="fn">itertools.product</span>(string.digits, repeat=<span class="num">4</span>):
+    <span class="var">candidate</span> = <span class="str">''</span>.<span class="fn">join</span>(combo)   <span class="cm"># ('7','3','9','1') → "7391"</span>
+    <span class="var">attempts</span> += <span class="num">1</span>
+
+    <span class="cm"># STEP 4: Hash the candidate and compare to target</span>
+    <span class="kw">if</span> <span class="fn">md5</span>(candidate) == target_hash:
+        <span class="var">found</span> = candidate
+        <span class="kw">break</span>              <span class="cm"># stop as soon as we find a match</span>
+
+<span class="cm"># STEP 5: Calculate and display results</span>
+<span class="var">elapsed</span> = <span class="fn">time.time</span>() - start
+<span class="var">rate</span>    = attempts / elapsed   <span class="cm"># hashes per second</span>
+
+<span class="fn">print</span>(<span class="fn">f</span><span class="str">"PIN CRACKED: '{found}'  |  {attempts:,} attempts  |  {elapsed:.4f}s"</span>)</pre></div>
+  </div>
+
+  <div class="steps">
+    <div class="step">
+      <div class="step-num" style="background:rgba(79,142,247,0.15);color:var(--accent)">1</div>
+      <div class="step-content">
+        <h4>Why do we hash the PIN first?</h4>
+        <p>Because in real life, the attacker steals a database and only gets hashes. They never see the real password. So we simulate that — we give the attack only the MD5 hash and make it figure out the PIN.</p>
+        <span class="step-code">target_hash = md5("7391")  # attacker sees this, not "7391"</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(79,142,247,0.15);color:var(--accent)">2</div>
+      <div class="step-content">
+        <h4>What does itertools.product() do exactly?</h4>
+        <p>It generates the Cartesian product — every possible combination. With digits and repeat=4, it's like having 4 slots each with 10 options = 10×10×10×10 = 10,000 combinations total.</p>
+        <span class="step-code">product("012..9", repeat=4) → 0000, 0001, 0002 ... 9999</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(79,142,247,0.15);color:var(--accent)">3</div>
+      <div class="step-content">
+        <h4>Why does <code>''.join(combo)</code> matter?</h4>
+        <p>itertools.product returns tuples like <code>('7','3','9','1')</code> — a tuple of characters. We need to join them into the string <code>"7391"</code> before we can hash it.</p>
+        <span class="step-code">('7','3','9','1') → ''.join(...) → "7391"</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>Section 1C — Dictionary Attack with Mutation Rules</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">WORDLIST &amp; MUTATIONS — The Smart Attack</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="cm"># A list of the most common real-world passwords</span>
+<span class="cm"># (These come from actual data breaches like rockyou.txt)</span>
+<span class="var">WORDLIST</span> = [
+    <span class="str">"123456"</span>, <span class="str">"password"</span>, <span class="str">"qwerty"</span>, <span class="str">"iloveyou"</span>, <span class="str">"admin"</span>,
+    <span class="str">"welcome"</span>, <span class="str">"monkey"</span>, <span class="str">"dragon"</span>, <span class="str">"letmein"</span>, ...
+]
+
+<span class="cm"># Mutation rules = transformations applied to each base word</span>
+<span class="cm"># Each is a lambda (anonymous function) that takes a word and returns a modified version</span>
+<span class="var">MUTATIONS</span> = [
+    <span class="kw">lambda</span> w: w,              <span class="cm"># original:    "password"</span>
+    <span class="kw">lambda</span> w: w.capitalize(), <span class="cm"># capitalize:  "Password"</span>
+    <span class="kw">lambda</span> w: w.upper(),      <span class="cm"># uppercase:   "PASSWORD"</span>
+    <span class="kw">lambda</span> w: w + <span class="str">"1"</span>,        <span class="cm"># add number:  "password1"</span>
+    <span class="kw">lambda</span> w: w + <span class="str">"123"</span>,      <span class="cm"># add numbers: "password123"</span>
+    <span class="kw">lambda</span> w: w + <span class="str">"!"</span>,        <span class="cm"># add symbol:  "password!"</span>
+    <span class="kw">lambda</span> w: w.replace(<span class="str">'a'</span>,<span class="str">'@'</span>),     <span class="cm"># leet: "p@ssword"</span>
+    <span class="kw">lambda</span> w: w.replace(<span class="str">'o'</span>,<span class="str">'0'</span>),     <span class="cm"># leet: "passw0rd"</span>
+    <span class="kw">lambda</span> w: w.replace(<span class="str">'s'</span>,<span class="str">'$'</span>),     <span class="cm"># leet: "pa$$word"</span>
+    <span class="kw">lambda</span> w: w.replace(<span class="str">'i'</span>,<span class="str">'1'</span>),     <span class="cm"># leet: "pass1word"</span>
+    <span class="cm"># Combined: a→@ AND s→$ AND o→0 AND i→1 all at once</span>
+    <span class="kw">lambda</span> w: w.replace(<span class="str">'a'</span>,<span class="str">'@'</span>).replace(<span class="str">'s'</span>,<span class="str">'$'</span>).replace(<span class="str">'o'</span>,<span class="str">'0'</span>).replace(<span class="str">'i'</span>,<span class="str">'1'</span>),
+]
+
+<span class="cm"># THE ATTACK: nested loop — base word → apply each mutation → hash → compare</span>
+<span class="kw">for</span> <span class="var">base</span> <span class="kw">in</span> WORDLIST:
+    <span class="kw">for</span> <span class="var">mutate</span> <span class="kw">in</span> MUTATIONS:
+        <span class="var">candidate</span> = <span class="fn">mutate</span>(base)     <span class="cm"># apply the mutation rule</span>
+        <span class="kw">if</span> <span class="fn">md5</span>(candidate) == target:  <span class="cm"># does the hash match?</span>
+            <span class="var">found</span> = candidate
+            <span class="kw">break</span></pre></div>
+  </div>
+
+  <div class="alert warn">
+    <div class="alert-icon">⚠️</div>
+    <div class="alert-body">
+      <h4>Why "P@$$word" Gets Cracked</h4>
+      <p>People think replacing 'a'→'@' and 's'→'$' makes a strong password. But attackers already know this trick. The mutation rules in the program test ALL common substitutions automatically. <strong>The combined mutation lambda does it in one step</strong> — turning "password" into "p@$$w0rd" instantly.</p>
+    </div>
+  </div>
+
+  <h2>Section 1D — Why MD5 is Dangerous: Hash Speed</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">HASH SPEED BENCHMARK — Measuring attack speed</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="var">N</span> = <span class="num">100_000</span>   <span class="cm"># test with 100,000 hashes (the _ is just for readability)</span>
+<span class="var">pw</span> = <span class="str">"BenchmarkTest123"</span>
+
+<span class="kw">for</span> <span class="var">name</span>, <span class="var">fn</span> <span class="kw">in</span> [(<span class="str">"MD5"</span>, md5), (<span class="str">"SHA-1"</span>, sha1), (<span class="str">"SHA-256"</span>, sha256)]:
+    <span class="var">t</span> = <span class="fn">time.time</span>()          <span class="cm"># record start time</span>
+
+    <span class="kw">for</span> _ <span class="kw">in</span> <span class="fn">range</span>(N):         <span class="cm"># _ means "I don't need the loop variable"</span>
+        <span class="fn">fn</span>(pw)                 <span class="cm"># hash the same password 100,000 times</span>
+
+    <span class="var">elapsed</span> = <span class="fn">time.time</span>() - t
+    <span class="var">rate</span> = N / elapsed         <span class="cm"># hashes per second = count ÷ time</span>
+    <span class="fn">print</span>(<span class="fn">f</span><span class="str">"  {name}: {rate:,.0f} hashes/second"</span>)
+    <span class="cm">#  :,.0f means: comma-separated, no decimal places</span>
+    <span class="cm">#  → "2,253,536 hashes/second"</span></pre></div>
+  </div>
+
+  <table class="compare">
+    <tr><th>Algorithm</th><th>Your Program Measured</th><th>GPU Speed (Real Attacker)</th><th>Safe for Passwords?</th></tr>
+    <tr><td>MD5</td><td>~2,200,000/sec</td><td>10,000,000,000/sec</td><td><span class="tag-red">NEVER USE</span></td></tr>
+    <tr><td>SHA-1</td><td>~1,700,000/sec</td><td>7,000,000,000/sec</td><td><span class="tag-red">AVOID</span></td></tr>
+    <tr><td>SHA-256</td><td>~2,300,000/sec</td><td>3,000,000,000/sec</td><td><span class="tag-red">TOO FAST</span></td></tr>
+    <tr><td>bcrypt (cost=10)</td><td>~10,000/sec</td><td>~10,000/sec (GPU can't help!)</td><td><span class="tag-green">RECOMMENDED</span></td></tr>
+    <tr><td>Argon2id</td><td>~1,000/sec</td><td>~1,000/sec (GPU-resistant)</td><td><span class="tag-green">BEST</span></td></tr>
+  </table>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- MODULE 2 -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="module2" class="section">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(34,197,94,0.15)">🛡️</div>
+    <div>
+      <div class="sec-title">Module 2 — Secure Login System + All Defenses</div>
+      <div class="sec-sub">This builds the defense side. A full login system with lockout, rate limiting, and detection. Class: <code>SecureLoginSystem</code></div>
+    </div>
+  </div>
+
+  <h2>The SecureLoginSystem Class</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">CLASS DEFINITION &amp; CONSTANTS</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="kw">class</span> <span class="cls">SecureLoginSystem</span>:
+    <span class="cm"># Class-level constants (policy settings)</span>
+    <span class="var">MAX_ATTEMPTS</span> = <span class="num">5</span>    <span class="cm"># lock account after 5 wrong passwords</span>
+    <span class="var">LOCKOUT_SECS</span> = <span class="num">120</span>  <span class="cm"># keep it locked for 120 seconds (2 minutes)</span>
+    <span class="var">IP_LIMIT</span>     = <span class="num">15</span>   <span class="cm"># block an IP after 15 failures in 5 minutes</span>
+    <span class="var">IP_WINDOW</span>    = <span class="num">5</span>    <span class="cm"># the 5 minute rolling window</span>
+
+    <span class="kw">def</span> <span class="fn">__init__</span>(self):
+        self._users    = {}              <span class="cm"># dict: username → {hash, salt, fails, locked}</span>
+        self._events   = []              <span class="cm"># list of ALL login events (the audit log)</span>
+        self._ip_users = <span class="fn">defaultdict</span>(set) <span class="cm"># dict: ip → {set of usernames tried}</span>
+        <span class="cm">#                                 defaultdict(set) = auto-creates empty set</span>
+        <span class="cm">#                                 when a new IP key is first used</span></pre></div>
+  </div>
+
+  <div class="explain">
+    <div class="explain-card">
+      <h3 style="color:var(--accent)">What is a class?</h3>
+      <p>A class is a blueprint for an object. <code>SecureLoginSystem</code> is like a blueprint for a complete login system. When you write <code>sys = SecureLoginSystem()</code>, you create one actual login system from the blueprint.</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--cyan)">What is <code>self</code>?</h3>
+      <p><code>self</code> refers to the specific object (instance) you created. When you call <code>sys.login(...)</code>, Python automatically passes <code>sys</code> as the <code>self</code> parameter. It lets the method access the object's own data.</p>
+    </div>
+  </div>
+
+  <h2>Password Hashing with Salt</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">_salted_sha256() — Proper Password Storage</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="kw">def</span> <span class="fn">_salted_sha256</span>(self, pw):
+    <span class="cm"># Generate a random 16-byte salt (different for every user)</span>
+    <span class="var">salt</span>   = os.<span class="fn">urandom</span>(<span class="num">16</span>).<span class="fn">hex</span>()       <span class="cm"># e.g. "a3f84c2e91b05d7f..."</span>
+
+    <span class="cm"># Hash the SALT + PASSWORD together</span>
+    <span class="cm"># This means two users with "password" get DIFFERENT hashes</span>
+    <span class="var">hashed</span> = <span class="fn">sha256</span>(salt + pw)            <span class="cm"># "a3f84c...password" → unique hash</span>
+
+    <span class="kw">return</span> hashed, salt                    <span class="cm"># return both — we need salt to verify later</span>
+
+<span class="kw">def</span> <span class="fn">_verify_salted</span>(self, pw, stored_hash, salt):
+    <span class="cm"># To verify: redo the exact same hash with the stored salt</span>
+    <span class="var">computed</span> = <span class="fn">sha256</span>(salt + pw)
+
+    <span class="cm"># CONSTANT-TIME COMPARISON — prevents timing attacks</span>
+    <span class="cm"># Normal == stops at the first different character</span>
+    <span class="cm"># Timing attack: attacker measures how long comparison takes</span>
+    <span class="cm"># to guess how many characters match. We prevent this:</span>
+    <span class="kw">if</span> <span class="fn">len</span>(computed) != <span class="fn">len</span>(stored_hash): <span class="kw">return</span> <span class="kw">False</span>
+    <span class="var">result</span> = <span class="num">0</span>
+    <span class="kw">for</span> <span class="var">a</span>, <span class="var">b</span> <span class="kw">in</span> <span class="fn">zip</span>(computed, stored_hash):
+        <span class="var">result</span> |= <span class="fn">ord</span>(a) ^ <span class="fn">ord</span>(b)   <span class="cm"># XOR: 0 if same char, non-zero if different</span>
+    <span class="kw">return</span> result == <span class="num">0</span>               <span class="cm"># only True if ALL characters matched</span></pre></div>
+  </div>
+
+  <h2>The login() Method — Defense Stack in Action</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">login() — Every Defense, In Order</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="kw">def</span> <span class="fn">login</span>(self, username, password, ip=<span class="str">"127.0.0.1"</span>):
+
+    <span class="cm"># ── DEFENSE 1: IP Rate Limiting ──────────────────────────────</span>
+    <span class="cm"># Count how many times this IP has failed in the last 5 minutes</span>
+    <span class="var">ip_fails</span> = self.<span class="fn">_ip_failed_count</span>(ip)
+    <span class="kw">if</span> ip_fails >= self.IP_LIMIT:          <span class="cm"># >= 15 failures?</span>
+        <span class="kw">return</span> {<span class="str">"success"</span>: <span class="kw">False</span>, <span class="str">"msg"</span>: <span class="fn">f</span><span class="str">"IP {ip} blocked"</span>}
+
+    <span class="cm"># ── DEFENSE 2: Credential Stuffing Detection ─────────────────</span>
+    <span class="cm"># Track which usernames each IP has tried</span>
+    self._ip_users[ip].<span class="fn">add</span>(username)
+    <span class="kw">if</span> <span class="fn">len</span>(self._ip_users[ip]) >= <span class="num">10</span>:    <span class="cm"># 10+ different usernames from 1 IP?</span>
+        <span class="fn">warn</span>(<span class="str">"CREDENTIAL STUFFING DETECTED!"</span>)   <span class="cm"># alert!</span>
+
+    <span class="cm"># ── DEFENSE 3: Account Lockout Check ─────────────────────────</span>
+    <span class="var">locked</span>, <span class="var">secs</span> = self.<span class="fn">_is_locked</span>(username)
+    <span class="kw">if</span> locked:
+        <span class="kw">return</span> {<span class="str">"success"</span>: <span class="kw">False</span>, <span class="str">"msg"</span>: <span class="fn">f</span><span class="str">"Account locked. Wait {secs}s"</span>}
+
+    <span class="cm"># ── LOOKUP USER ──────────────────────────────────────────────</span>
+    <span class="var">u</span> = self._users.<span class="fn">get</span>(username)
+    <span class="kw">if</span> <span class="kw">not</span> u:
+        <span class="kw">return</span> {<span class="str">"success"</span>: <span class="kw">False</span>, <span class="str">"msg"</span>: <span class="str">"Invalid credentials"</span>}
+        <span class="cm"># NOTE: We say "Invalid credentials" not "User not found"</span>
+        <span class="cm"># — never reveal whether the username exists!</span>
+
+    <span class="cm"># ── VERIFY PASSWORD ──────────────────────────────────────────</span>
+    <span class="var">verified</span> = self.<span class="fn">_verify_salted</span>(password, u[<span class="str">"hash"</span>], u[<span class="str">"salt"</span>])
+
+    <span class="kw">if</span> verified:                         <span class="cm"># correct password!</span>
+        u[<span class="str">"fails"</span>] = <span class="num">0</span>                    <span class="cm"># reset the failure counter</span>
+        <span class="kw">return</span> {<span class="str">"success"</span>: <span class="kw">True</span>, <span class="str">"msg"</span>: <span class="str">"Login successful"</span>}
+    <span class="kw">else</span>:
+        u[<span class="str">"fails"</span>] += <span class="num">1</span>                   <span class="cm"># count the failure</span>
+        <span class="kw">if</span> u[<span class="str">"fails"</span>] >= self.MAX_ATTEMPTS:  <span class="cm"># hit 5 failures?</span>
+            u[<span class="str">"locked_until"</span>] = <span class="fn">time.time</span>() + self.LOCKOUT_SECS  <span class="cm"># lock it!</span>
+            <span class="fn">warn</span>(<span class="fn">f</span><span class="str">"Account '{username}' LOCKED!"</span>)
+        left = self.MAX_ATTEMPTS - u[<span class="str">"fails"</span>]
+        <span class="kw">return</span> {<span class="str">"success"</span>: <span class="kw">False</span>, <span class="str">"msg"</span>: <span class="fn">f</span><span class="str">"Wrong. {left} tries left."</span>}</pre></div>
+  </div>
+
+  <div class="steps">
+    <div class="step">
+      <div class="step-num" style="background:rgba(34,197,94,0.15);color:var(--green)">1</div>
+      <div class="step-content">
+        <h4>Why check IP before checking the password?</h4>
+        <p>If a blocked IP could still reach the password check, they'd know usernames exist. We stop them at the first gate so they get zero information about the system.</p>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(34,197,94,0.15);color:var(--green)">2</div>
+      <div class="step-content">
+        <h4>What does <code>defaultdict(set)</code> do?</h4>
+        <p>A normal dict would crash with KeyError if you try <code>dict["new_ip"].add("user")</code>. <code>defaultdict(set)</code> automatically creates an empty set for any new key. So the first time an IP appears, it just works.</p>
+        <span class="step-code">self._ip_users["10.0.0.1"].add("alice")  # works even first time</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(34,197,94,0.15);color:var(--green)">3</div>
+      <div class="step-content">
+        <h4>How does the lockout timer work?</h4>
+        <p>When locked, we store <code>time.time() + 120</code> (current Unix timestamp + 120 seconds). To check if still locked, we compare <code>stored_time > time.time()</code>. If yes, still locked.</p>
+        <span class="step-code">locked_until = time.time() + 120  # unlock time as Unix timestamp</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- MODULE 3 -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="module3" class="section">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(124,58,237,0.15)">🔑</div>
+    <div>
+      <div class="sec-title">Module 3 — TOTP / Two-Factor Authentication</div>
+      <div class="sec-sub">Implements the exact same math as Google Authenticator — from scratch using only Python standard library. RFC 6238 compliant.</div>
+    </div>
+  </div>
+
+  <h2>The TOTP Algorithm — 4 Steps</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num" style="background:rgba(124,58,237,0.15);color:#a78bfa">T</div>
+      <div class="step-content">
+        <h4>Step 1 — Get the Time Counter (T value)</h4>
+        <p>Take the current Unix time (seconds since 1970) and divide by 30. The result T changes every 30 seconds. Both your phone and the server compute the same T independently.</p>
+        <span class="step-code">T = int(time.time() // 30)  # same value for 30 seconds</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(124,58,237,0.15);color:#a78bfa">C</div>
+      <div class="step-content">
+        <h4>Step 2 — Convert T to 8 Bytes</h4>
+        <p><code>struct.pack('>Q', T)</code> converts the integer T into exactly 8 bytes in big-endian format. The '>Q' means: big-endian (>) unsigned long long (Q = 8 bytes). RFC 6238 requires this exact format.</p>
+        <span class="step-code">struct.pack('>Q', 59108780) → b'\x00\x00\x00\x03\x86\xfd\xca\xac'</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(124,58,237,0.15);color:#a78bfa">H</div>
+      <div class="step-content">
+        <h4>Step 3 — HMAC-SHA1 (the cryptographic core)</h4>
+        <p>HMAC-SHA1 combines your secret key with the time bytes to produce 20 bytes. This is what makes the codes unique to YOUR account — the secret key is never shared after initial setup.</p>
+        <span class="step-code">hmac.new(secret, counter_bytes, hashlib.sha1).digest()</span>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-num" style="background:rgba(124,58,237,0.15);color:#a78bfa">6</div>
+      <div class="step-content">
+        <h4>Step 4 — Dynamic Truncation → 6 digits</h4>
+        <p>Extract 4 bytes from the HMAC result using a dynamic offset (last nibble of the hash). Mask the MSB to get a 31-bit number. Then mod 1,000,000 to get a 6-digit code.</p>
+        <span class="step-code">offset = digest[-1] &amp; 0x0F  # last nibble = offset position</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">TOTPGen CLASS — Complete Implementation</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="kw">class</span> <span class="cls">TOTPGen</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, secret: bytes, digits=<span class="num">6</span>, step=<span class="num">30</span>):
+        self.secret  = secret  <span class="cm"># 20 random bytes — the shared secret</span>
+        self.digits  = digits  <span class="cm"># 6-digit code</span>
+        self.step    = step    <span class="cm"># 30-second windows</span>
+        self._hotp   = <span class="fn">HOTPGen</span>(secret, digits)  <span class="cm"># TOTP uses HOTP internally</span>
+
+    <span class="kw">def</span> <span class="fn">generate</span>(self, ts=<span class="kw">None</span>):
+        <span class="kw">if</span> ts <span class="kw">is</span> <span class="kw">None</span>: ts = <span class="fn">time.time</span>()
+
+        <span class="cm"># Step 1: T = how many 30-second windows since Unix epoch</span>
+        T = <span class="fn">int</span>(ts // self.step)    <span class="cm"># e.g. 59,108,780</span>
+
+        <span class="cm"># Step 2: convert to 8 bytes (big-endian unsigned long long)</span>
+        <span class="var">counter_bytes</span> = <span class="fn">struct.pack</span>(<span class="str">'>Q'</span>, T)
+
+        <span class="cm"># Step 3: HMAC-SHA1(secret_key, time_bytes) → 20 bytes</span>
+        <span class="var">hmac_digest</span> = <span class="fn">hmac.new</span>(self.secret, counter_bytes, hashlib.sha1).<span class="fn">digest</span>()
+
+        <span class="cm"># Step 4a: Dynamic Truncation — find offset</span>
+        <span class="var">offset</span>  = hmac_digest[-<span class="num">1</span>] &amp; <span class="num">0x0F</span>   <span class="cm"># last byte, lower 4 bits = 0-15</span>
+
+        <span class="cm"># Step 4b: extract 4 bytes starting at offset, mask top bit</span>
+        <span class="var">truncated</span> = <span class="fn">struct.unpack</span>(<span class="str">'>I'</span>, hmac_digest[offset:offset+<span class="num">4</span>])[<span class="num">0</span>] &amp; <span class="num">0x7FFFFFFF</span>
+
+        <span class="cm"># Step 4c: get N-digit code by modulo</span>
+        <span class="var">otp</span> = truncated % (<span class="num">10</span> ** self.digits)   <span class="cm"># mod 1,000,000 for 6 digits</span>
+        <span class="kw">return</span> <span class="fn">str</span>(otp).<span class="fn">zfill</span>(self.digits)        <span class="cm"># "921" → "000921" (pad with zeros)</span>
+
+    <span class="kw">def</span> <span class="fn">verify</span>(self, code, window=<span class="num">1</span>):
+        <span class="cm"># Check current window ± 1 (handles clock skew between phone and server)</span>
+        T = <span class="fn">int</span>(<span class="fn">time.time</span>() // self.step)
+        <span class="kw">return</span> <span class="fn">any</span>(self.<span class="fn">generate</span>(t * self.step) == code
+                   <span class="kw">for</span> t <span class="kw">in</span> <span class="fn">range</span>(T - window, T + window + <span class="num">1</span>))
+        <span class="cm"># range(T-1, T+2) = [T-1, T, T+1] — current ± 1 window</span>
+
+    <span class="kw">def</span> <span class="fn">remaining</span>(self):
+        <span class="kw">return</span> self.step - (<span class="fn">int</span>(<span class="fn">time.time</span>()) % self.step)
+        <span class="cm"># e.g. if time=59108795, step=30: 30 - (59108795 % 30) = 30-25 = 5s left</span></pre></div>
+  </div>
+
+  <div class="explain">
+    <div class="explain-card">
+      <h3 style="color:#a78bfa">What is <code>& 0x0F</code>?</h3>
+      <p>This is a <strong style="color:var(--text)">bitwise AND</strong>. <code>0x0F</code> = <code>00001111</code> in binary. ANDing with it keeps only the last 4 bits (the "nibble"). This gives a number from 0–15, which is our offset into the HMAC digest.</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:#a78bfa">What is <code>& 0x7FFFFFFF</code>?</h3>
+      <p>This masks the top bit to zero, ensuring we always get a positive number. Without it, the number might be interpreted as negative (the MSB is the sign bit in signed integers).</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:#a78bfa">Why <code>zfill(6)</code>?</h3>
+      <p>If the code is <code>921</code>, we need to display <code>000921</code>. <code>zfill(6)</code> pads the string with leading zeros to make it exactly 6 characters. Without this, short codes would look wrong.</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:#a78bfa">Why check window ± 1?</h3>
+      <p>Your phone clock and the server clock might be a few seconds off. If you're at second 29 when you scan the code, but it takes 2 seconds to type it, the 30-second window might have just flipped. The ±1 window forgives 30 seconds of clock drift.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- MODULE 4 -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="module4" class="section">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(245,158,11,0.15)">📋</div>
+    <div>
+      <div class="sec-title">Module 4 — Integrated Scenarios + Security Audit</div>
+      <div class="sec-sub">Combines all attack and defense concepts into realistic scenarios and generates a complete security audit report.</div>
+    </div>
+  </div>
+
+  <h2>Rainbow Table — How Salting Defeats It</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">SCENARIO 4A — Rainbow Table Attack</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="cm"># ── ATTACKER builds a rainbow table ──────────────────────────</span>
+<span class="cm"># A rainbow table = pre-computed dictionary of hash → plaintext</span>
+<span class="var">rainbow</span> = {}
+<span class="kw">for</span> <span class="var">pw</span> <span class="kw">in</span> WORDLIST:
+    rainbow[<span class="fn">md5</span>(pw)] = pw      <span class="cm"># key=hash, value=original password</span>
+<span class="cm"># Result: {"5f4dcc3b...": "password", "0192023a...": "admin123", ...}</span>
+
+<span class="cm"># ── ATTACK: unsalted database ────────────────────────────────</span>
+<span class="cm"># The hash is just md5("iloveyou") — no salt</span>
+<span class="var">unsalted_hash</span> = <span class="fn">md5</span>(<span class="str">"iloveyou"</span>)
+<span class="var">cracked</span> = rainbow.<span class="fn">get</span>(unsalted_hash)   <span class="cm"># instant lookup!</span>
+<span class="cm"># cracked = "iloveyou" — found in milliseconds</span>
+
+<span class="cm"># ── DEFENSE: salted database ─────────────────────────────────</span>
+<span class="var">salt</span>         = os.<span class="fn">urandom</span>(<span class="num">8</span>).<span class="fn">hex</span>()          <span class="cm"># random salt for this user</span>
+<span class="var">salted_hash</span>  = <span class="fn">md5</span>(salt + <span class="str">"iloveyou"</span>)       <span class="cm"># "a3f8...iloveyou" → unique hash</span>
+<span class="var">cracked</span>      = rainbow.<span class="fn">get</span>(salted_hash)     <span class="cm"># rainbow.get() returns None — NOT FOUND!</span>
+<span class="cm"># The salt changes the hash completely. Rainbow table useless.</span></pre></div>
+  </div>
+
+  <h2>Credential Stuffing Scenario</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">SCENARIO 4B — Credential Stuffing (Password Reuse Attack)</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="cm"># Simulating: another website got hacked and leaked credentials</span>
+<span class="cm"># Attacker tries those SAME credentials on YOUR system</span>
+
+<span class="var">leaked_credentials</span> = [
+    (<span class="str">"alice"</span>,   <span class="str">"SharedPass2024!"</span>),  <span class="cm"># alice used diff pass here → FAIL</span>
+    (<span class="str">"bob"</span>,     <span class="str">"SharedPass2024!"</span>),  <span class="cm"># bob reused same pass → SUCCESS (hacked!)</span>
+    (<span class="str">"charlie"</span>, <span class="str">"Charlie_leaked"</span>),   <span class="cm"># wrong pass → FAIL</span>
+]
+
+<span class="kw">for</span> <span class="var">username</span>, <span class="var">password</span> <span class="kw">in</span> leaked_credentials:
+    <span class="var">r</span> = target_sys.<span class="fn">login</span>(username, password, <span class="str">"55.55.55.55"</span>)
+    <span class="kw">if</span> r[<span class="str">"success"</span>]:
+        <span class="fn">ok</span>(<span class="fn">f</span><span class="str">"{username}: ACCOUNT COMPROMISED!"</span>)
+    <span class="kw">else</span>:
+        <span class="fn">err</span>(<span class="fn">f</span><span class="str">"{username}: Failed — {r['msg']}"</span>)</pre></div>
+  </div>
+
+  <h2>Security Audit Report Generation</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">SCENARIO 4D — Generating the Audit Report</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="cm"># The audit report is built using Python f-strings and formatted print</span>
+<span class="cm"># It uses the math module to calculate entropy scores</span>
+<span class="kw">import</span> math
+
+<span class="kw">for</span> <span class="var">pw</span> <span class="kw">in</span> test_passwords:
+    <span class="cm"># Build character set size based on what types of chars are in the password</span>
+    <span class="var">c</span> = <span class="num">0</span>
+    <span class="kw">if</span> <span class="fn">any</span>(ch <span class="kw">in</span> string.ascii_lowercase <span class="kw">for</span> ch <span class="kw">in</span> pw): c += <span class="num">26</span>  <span class="cm"># a-z</span>
+    <span class="kw">if</span> <span class="fn">any</span>(ch <span class="kw">in</span> string.ascii_uppercase <span class="kw">for</span> ch <span class="kw">in</span> pw): c += <span class="num">26</span>  <span class="cm"># A-Z</span>
+    <span class="kw">if</span> <span class="fn">any</span>(ch <span class="kw">in</span> string.digits <span class="kw">for</span> ch <span class="kw">in</span> pw):          c += <span class="num">10</span>  <span class="cm"># 0-9</span>
+    <span class="kw">if</span> <span class="fn">any</span>(ch <span class="kw">in</span> string.punctuation <span class="kw">for</span> ch <span class="kw">in</span> pw):      c += <span class="num">32</span>  <span class="cm"># !@#...</span>
+
+    <span class="cm"># Entropy formula: log2(charset_size ^ length)</span>
+    <span class="cm"># = length × log2(charset_size)</span>
+    <span class="cm"># Higher entropy = more bits to guess = harder to crack</span>
+    <span class="var">entropy</span> = math.<span class="fn">log2</span>(c ** <span class="fn">len</span>(pw))
+
+    <span class="cm"># Total combinations / 2 = average attempts needed</span>
+    <span class="var">avg_attempts</span> = (c ** <span class="fn">len</span>(pw)) / <span class="num">2</span>
+
+    <span class="cm"># Divide by attack speed to get time in seconds</span>
+    <span class="var">md5_crack_time</span>    = avg_attempts / <span class="num">1e10</span>   <span class="cm"># 10 billion/sec on GPU</span>
+    <span class="var">bcrypt_crack_time</span> = avg_attempts / <span class="num">1e4</span>    <span class="cm"># 10,000/sec for bcrypt</span></pre></div>
+  </div>
+
+  <div class="explain">
+    <div class="explain-card">
+      <h3 style="color:var(--yellow)">What is Password Entropy?</h3>
+      <p>Entropy measures how unpredictable a password is, in bits. Formula: <strong style="color:var(--text)">length × log₂(charset_size)</strong>. Example: 8-char password with 95-char set = 8 × log₂(95) = 8 × 6.57 = 52.5 bits. Higher = harder to crack.</p>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--yellow)">Why divide by 2 for average?</h3>
+      <p>In a brute force attack, on average you find the password halfway through all possibilities. If there are 1 million combos, you find it after ~500,000 tries on average. So average = total / 2.</p>
+    </div>
+  </div>
+
+  <h2>The <code>if __name__ == "__main__"</code> Pattern</h2>
+  <div class="code-card">
+    <div class="code-header"><span class="code-title">ENTRY POINT — How Python decides where to start</span><span class="code-lang">Python</span></div>
+    <div class="code-body"><pre><span class="kw">def</span> <span class="fn">main</span>():
+    <span class="cm"># Check if --module argument was passed</span>
+    <span class="var">args</span> = sys.argv[<span class="num">1</span>:]   <span class="cm"># sys.argv[0] = script name, [1:] = everything after</span>
+    <span class="kw">if</span> <span class="str">"--module"</span> <span class="kw">in</span> args:
+        <span class="var">idx</span> = args.<span class="fn">index</span>(<span class="str">"--module"</span>)
+        <span class="var">mod_num</span> = args[idx + <span class="num">1</span>]   <span class="cm"># the number after --module</span>
+        <span class="var">fn</span> = modules[mod_num]     <span class="cm"># look up the function in the dict</span>
+        <span class="fn">fn</span>()                      <span class="cm"># call it</span>
+        <span class="kw">return</span>
+    <span class="cm"># No --module arg: run all 4</span>
+    <span class="kw">for</span> num, (<span class="var">name</span>, <span class="var">fn</span>) <span class="kw">in</span> modules.<span class="fn">items</span>():
+        <span class="fn">fn</span>()
+
+<span class="cm"># This block only runs when YOU run the file directly</span>
+<span class="cm"># If another file imports this file, this block is SKIPPED</span>
+<span class="kw">if</span> __name__ == <span class="str">"__main__"</span>:
+    <span class="fn">main</span>()</pre></div>
+  </div>
+
+  <div class="alert info"><div class="alert-icon">💡</div><div class="alert-body"><h4>Why <code>if __name__ == "__main__"</code>?</h4><p>When Python runs a file directly, it sets <code>__name__</code> to <code>"__main__"</code>. When another file imports it, <code>__name__</code> becomes the filename. This check prevents the code from running automatically when imported as a library.</p></div></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!-- LIVE OUTPUT -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="output" class="section">
+
+  <div class="sec-header">
+    <div class="sec-icon" style="background:rgba(6,182,212,0.15)">💻</div>
+    <div>
+      <div class="sec-title">Live Program Output — Reading the Results</div>
+      <div class="sec-sub">Here is the actual output your program produces, with every line explained.</div>
+    </div>
+  </div>
+
+  <h2>Module 1 Output — Reading the Attack Results</h2>
+  <div class="terminal">
+    <div class="terminal-bar">
+      <div class="terminal-dot t-red"></div><div class="terminal-dot t-yellow"></div><div class="terminal-dot t-green"></div>
+      <span class="terminal-title">python run_all.py — Module 1 Output</span>
+    </div>
+    <div class="terminal-body">
+<span class="t-info">1A: Simple Brute Force — PIN Cracking (MD5 Hash)</span>
+<span class="t-out">  Attacker sees leaked MD5 hash: 88cf91a1aef212f3c2cd12406983427d</span>
+<span class="t-out">  (Actual PIN is hidden — attacker only has the hash)</span>
+<br>
+<span class="t-fail">  ✗ PIN CRACKED: '7391'  |  7,392 attempts  |  0.0043s  |  1,720,740/sec</span>
+<span class="t-out">  Lesson: 4-digit PIN = only 10,000 combinations. MD5 = no resistance.</span>
+    </div>
+  </div>
+  <div class="explain">
+    <div class="explain-card">
+      <h3 style="color:var(--red)">Reading this output</h3>
+      <ul>
+        <li><strong style="color:var(--text)">88cf91a1...</strong> — the MD5 hash of "7391". Attacker only has this.</li>
+        <li><strong style="color:var(--text)">7,392 attempts</strong> — tried "0000" through "7391" (7,392 combinations)</li>
+        <li><strong style="color:var(--text)">0.0043s</strong> — cracked in 4.3 milliseconds!</li>
+        <li><strong style="color:var(--text)">1,720,740/sec</strong> — over 1.7 million hashes tested per second in Python</li>
+      </ul>
+    </div>
+    <div class="explain-card">
+      <h3 style="color:var(--red)">Why is this dangerous?</h3>
+      <p>This is Python on a normal laptop. A real attacker uses a GPU that can do <strong style="color:var(--text)">10 billion MD5 hashes per second</strong>. Even an 8-character password with only lowercase letters (26⁸ = 208 billion combos) would be cracked in 20 seconds on a GPU.</p>
+    </div>
+  </div>
+
+  <div class="terminal">
+    <div class="terminal-bar">
+      <div class="terminal-dot t-red"></div><div class="terminal-dot t-yellow"></div><div class="terminal-dot t-green"></div>
+      <span class="terminal-title">Module 2 Output — Defenses in Action</span>
+    </div>
+    <div class="terminal-body">
+<span class="t-info">2C: Brute Force Attack Simulation — Account Lockout</span>
+<span class="t-out">  Attacker (203.0.113.1) trying common passwords against 'admin'...</span>
+<br>
+<span class="t-fail">  ✗ Trying 'password       ': Invalid credentials. 4 attempts left.</span>
+<span class="t-fail">  ✗ Trying 'admin          ': Invalid credentials. 3 attempts left.</span>
+<span class="t-fail">  ✗ Trying 'admin123       ': Invalid credentials. 2 attempts left.</span>
+<span class="t-fail">  ✗ Trying '123456         ': Invalid credentials. 1 attempts left.</span>
+<span class="t-warn">  ⚠ [ALERT] Account 'admin' locked after 5 failed attempts</span>
+<span class="t-fail">  ✗ Trying 'qwerty         ': Account locked for 120s</span>
+    </div>
+  </div>
+
+  <div class="terminal">
+    <div class="terminal-bar">
+      <div class="terminal-dot t-red"></div><div class="terminal-dot t-yellow"></div><div class="terminal-dot t-green"></div>
+      <span class="terminal-title">Module 3 Output — TOTP 2FA Codes</span>
+    </div>
+    <div class="terminal-body">
+<span class="t-info">3B: TOTP — Time-Based OTP (RFC 6238)</span>
+<span class="t-out">  Secret: 2TMATYN7LYY4W47UD2PCPEV2ZRQ5GYEU  ← scan into Google Authenticator</span>
+<br>
+<span class="t-out">  Offset     Time         T Counter    OTP Code     Status</span>
+<span class="t-out">  ---------- ------------ ------------ ------------ ---------------</span>
+<span class="t-out">     -60s    21:09:04     59108778     256563       (expired)</span>
+<span class="t-out">     -30s    21:09:34     59108779     870780       (expired)</span>
+<span class="t-ok">      +0s    21:10:04     59108780     921389       ← CURRENT (valid now)</span>
+<span class="t-out">     +30s    21:10:34     59108781     714790       (not yet valid)</span>
+<span class="t-out">     +60s    21:11:04     59108782     376379       (not yet valid)</span>
+<br>
+<span class="t-info">  Current code expires in: 26s</span>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-family:'Syne',sans-serif;line-height:1.8;margin-bottom:1.5rem;">Notice how each 30-second window produces a completely different code. The T Counter (59,108,780) is the number of 30-second intervals since January 1, 1970. Both your phone app and the server compute this same number — that's why they always match without talking to each other.</p>
+
+  <div class="terminal">
+    <div class="terminal-bar">
+      <div class="terminal-dot t-red"></div><div class="terminal-dot t-yellow"></div><div class="terminal-dot t-green"></div>
+      <span class="terminal-title">Module 4 Output — Security Audit Report</span>
+    </div>
+    <div class="terminal-body">
+<span class="t-fail">  [CRITICAL] MD5/SHA-1 used for password hashing — broken algorithms</span>
+<span class="t-fail">  [CRITICAL] Passwords stored without unique salts — rainbow table risk</span>
+<span class="t-warn">  [HIGH    ] No account lockout — brute force attacks unrestricted</span>
+<span class="t-warn">  [HIGH    ] No IP rate limiting — distributed attacks undetected</span>
+<span class="t-warn">  [HIGH    ] 2FA not enforced — single factor authentication only</span>
+<span class="t-info">  [MEDIUM  ] No common password blocklist — weak passwords accepted</span>
+<br>
+<span class="t-fail">  Current Security Score : 32/100 — CRITICAL</span>
+<span class="t-ok">  Post-Remediation Score : 87/100 — STRONG</span>
+    </div>
+  </div>
+
+  <h2>Quick Reference — Every Key Python Concept Used</h2>
+  <table class="compare">
+    <tr><th>Python Concept</th><th>Used Where</th><th>What It Does</th></tr>
+    <tr><td><code>hashlib.md5(s.encode()).hexdigest()</code></td><td>Module 1</td><td>Hash a string with MD5, return hex string</td></tr>
+    <tr><td><code>itertools.product(charset, repeat=n)</code></td><td>Module 1</td><td>Generate all combinations of n characters</td></tr>
+    <tr><td><code>lambda w: w + "1"</code></td><td>Module 1</td><td>Anonymous function — apply mutation to word</td></tr>
+    <tr><td><code>time.time()</code></td><td>All modules</td><td>Current Unix timestamp in seconds (float)</td></tr>
+    <tr><td><code>os.urandom(16).hex()</code></td><td>Module 2</td><td>Generate random 16-byte salt as hex string</td></tr>
+    <tr><td><code>defaultdict(set)</code></td><td>Module 2</td><td>Dict that auto-creates empty sets for new keys</td></tr>
+    <tr><td><code>class MyClass:</code></td><td>Modules 2,3</td><td>Blueprint for creating objects</td></tr>
+    <tr><td><code>struct.pack('>Q', n)</code></td><td>Module 3</td><td>Convert integer to 8 bytes (big-endian)</td></tr>
+    <tr><td><code>hmac.new(key, msg, algo).digest()</code></td><td>Module 3</td><td>HMAC cryptographic hash with a key</td></tr>
+    <tr><td><code>n & 0x0F</code></td><td>Module 3</td><td>Bitwise AND — keep only last 4 bits (0–15)</td></tr>
+    <tr><td><code>str(n).zfill(6)</code></td><td>Module 3</td><td>Pad number with leading zeros to 6 digits</td></tr>
+    <tr><td><code>math.log2(x)</code></td><td>Module 4</td><td>Log base 2 — used to calculate password entropy</td></tr>
+    <tr><td><code>f"text {variable:.2f}"</code></td><td>All</td><td>f-string: embed variable in string, 2 decimal places</td></tr>
+  </table>
+</div>
+
+</div><!-- end .main -->
+
+<script>
+function show(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+</script>
+</body>
+</html>
